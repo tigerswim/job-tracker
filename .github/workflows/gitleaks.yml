@@ -2,6 +2,7 @@ name: gitleaks
 on: [push, pull_request]
 permissions:
   contents: read
+  pull-requests: read # gitleaks lists PR commits; private repos 403 without it
 jobs:
   scan:
     runs-on: ubuntu-24.04
