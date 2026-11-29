@@ -407,14 +407,22 @@ follow-up reminders.
 forward with `overrides` in `package.json` because the parent pins a vulnerable
 range:
 
-- `sharp` `^0.35.4` — Next pins 0.34.3 (libvips CVE-2026-33327/33328/35590/35591).
+- `sharp` `^0.35.6` — Next pins 0.34.3 (libvips CVE-2026-33327/33328/35590/35591;
+  0.35.6 needed for the Nov 2026 advisory).
 - `postcss` `^8.5.28` — Next pins 8.4.31 (path traversal, GHSA-r28c-9q8g-f849).
   npm requires an override to satisfy the direct dependency too, so the
   devDependency is pinned to the same range; bump both together.
 
 Drop an override once Next's own floor moves past it. Next itself must stay
 current within 15.5.x — 15.5.15 carried an SSRF, an image-optimization DoS, and
-an unauthenticated Server Function disclosure, all fixed by 15.5.25.
+an unauthenticated Server Function disclosure, all fixed by 15.5.25; a critical
+advisory against <=15.5.28 is fixed by 15.5.29 (current floor). Keep
+`eslint-config-next` on the same version as `next`.
+
+Vitest is on 5.x (2.x pulled vulnerable vite/tinypool). Vitest 5 requires
+`@types/node` ^22 or >=24 — we use ^24 to match Netlify's Node 24. Upgrading
+vitest in place hits a spurious ERESOLVE; `npm uninstall -D vitest` first, then
+install the new major.
 
 ## Configuration Notes
 
