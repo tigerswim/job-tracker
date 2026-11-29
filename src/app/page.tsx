@@ -19,10 +19,8 @@ import {
   BarChart3,
   Rocket
 } from 'lucide-react'
-import { DM_Sans, Archivo } from 'next/font/google'
+import { dmSans, archivo } from '@/lib/fonts'
 
-const dmSans = DM_Sans({ subsets: ['latin'], weight: ['400', '500', '700'] })
-const archivo = Archivo({ subsets: ['latin'], weight: ['600', '700', '800'] })
 const supabase = createSupabaseBrowserClient()
 
 export default function Home() {

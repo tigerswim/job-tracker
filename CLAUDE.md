@@ -513,6 +513,15 @@ Symptom: connection pills show the name **twice** ("Tia Cummings-Hopkins Tia Cum
 - Dual database support: Supabase for main app, Neon for additional features
 - Environment variable fallback chain: `NETLIFY_DATABASE_URL` → `DATABASE_URL` → `NEON_DATABASE_URL`
 
+### Fonts (self-hosted — do not use `next/font/google`)
+All fonts load via `next/font/local` from `src/lib/fonts.ts` (Geist, Geist Mono,
+DM Sans, Archivo); WOFF2 files + OFL licenses live in `src/fonts/`. Google Fonts
+intermittently serves extensionless `/l/font?kit=…` URLs that crash
+`next/font/google`'s loader (`TypeError: Cannot read properties of null (reading '1')`
+in `loader.js`), which failed Netlify builds at random in Nov 2026. To add a
+font: download Google's latin variable WOFF2 into `src/fonts/` with its
+`OFL.txt`, then add a `localFont()` export to `src/lib/fonts.ts`.
+
 ### Styling
 - TailwindCSS 4.x with PostCSS configuration
 - Custom gradient backgrounds and modern UI patterns
