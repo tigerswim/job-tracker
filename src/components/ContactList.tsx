@@ -35,12 +35,9 @@ import ContactForm from './ContactForm'
 import ContactJobLinks from './ContactJobLinks'
 import ContactFilter from './ContactFilter'
 import CreateReminderModal from './modals/CreateReminderModal'
-import { DM_Sans, Archivo } from 'next/font/google'
+import { dmSans, archivo } from '@/lib/fonts'
 import { searchInteractions, InteractionSearchResult } from '@/lib/interactions'
 import InteractionSearchResultCard from '@/components/InteractionSearchResult'
-
-const dmSans = DM_Sans({ subsets: ['latin'], weight: ['400', '500', '700'] })
-const archivo = Archivo({ subsets: ['latin'], weight: ['600', '700', '800'] })
 
 // Lazy-loaded InteractionList to avoid loading it until needed
 import { lazy, Suspense } from 'react'

@@ -14,11 +14,8 @@ import JobContactLinks from './JobContactLinks'
 import ContactForm from './ContactForm'
 import ContactJobLinks from './ContactJobLinks'
 import CreateReminderModal from './modals/CreateReminderModal'
-import { DM_Sans, Archivo } from 'next/font/google'
+import { dmSans, archivo } from '@/lib/fonts'
 import { toSafeHtml } from '@/lib/safe-html'
-
-const dmSans = DM_Sans({ subsets: ['latin'], weight: ['400', '500', '700'] })
-const archivo = Archivo({ subsets: ['latin'], weight: ['600', '700', '800'] })
 
 // Types
 interface JobListState {
