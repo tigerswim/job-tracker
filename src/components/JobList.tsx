@@ -15,6 +15,7 @@ import ContactForm from './ContactForm'
 import ContactJobLinks from './ContactJobLinks'
 import CreateReminderModal from './modals/CreateReminderModal'
 import { DM_Sans, Archivo } from 'next/font/google'
+import { toSafeHtml } from '@/lib/safe-html'
 
 const dmSans = DM_Sans({ subsets: ['latin'], weight: ['400', '500', '700'] })
 const archivo = Archivo({ subsets: ['latin'], weight: ['600', '700', '800'] })
@@ -429,12 +430,6 @@ const JobTableRow = memo(({
   }
 
   // Helper function to decode HTML entities
-  const decodeHTMLEntities = (text: string) => {
-    const textarea = document.createElement('textarea')
-    textarea.innerHTML = text
-    return textarea.value
-  }
-
   return (
     <>
       <tr className="hover:bg-slate-50/50 group relative transition-all duration-200">
@@ -559,7 +554,7 @@ const JobTableRow = memo(({
                           [&>b]:font-bold [&>b]:text-slate-900
                           [&>i]:italic [&>i]:text-slate-700
                           [&>div]:mb-2"
-                        dangerouslySetInnerHTML={{ __html: decodeHTMLEntities(job.job_description) }}
+                        dangerouslySetInnerHTML={{ __html: toSafeHtml(job.job_description) }}
                       />
                     ) : (
                       <p className="text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">

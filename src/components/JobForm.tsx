@@ -5,6 +5,7 @@ import { Briefcase, Building, MapPin, DollarSign, FileText, Target, ClipboardLis
 import { createJob, updateJob, Job } from "@/lib/jobs";
 import type { JobStatus } from "@/lib/supabase";
 import { createClient as createSupabaseBrowserClient } from '@/lib/supabase-ssr/client' // Changed this import
+import { toSafeHtml } from '@/lib/safe-html'
 
 const BLANK = {
   company: "",
@@ -105,12 +106,6 @@ export default function JobForm({ job: editingJob, onJobAdded, onCancel }: JobFo
   const [error, setError] = useState<string | null>(null);
 
   // Helper function to decode HTML entities
-  const decodeHTMLEntities = (text: string) => {
-    const textarea = document.createElement('textarea')
-    textarea.innerHTML = text
-    return textarea.value
-  }
-
   // Helper function to check if content contains HTML (including encoded HTML)
   const containsHTML = (text: string | null | undefined) => {
     if (!text) return false
@@ -423,7 +418,7 @@ export default function JobForm({ job: editingJob, onJobAdded, onCancel }: JobFo
                       [&>em]:italic
                       [&>b]:font-bold [&>b]:text-slate-900
                       [&>i]:italic"
-                    dangerouslySetInnerHTML={{ __html: decodeHTMLEntities(form.job_description) }}
+                    dangerouslySetInnerHTML={{ __html: toSafeHtml(form.job_description) }}
                   />
                 </div>
               )}
