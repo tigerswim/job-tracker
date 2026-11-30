@@ -246,6 +246,7 @@ async function syncGmail(token: string, ctx: Awaited<ReturnType<typeof loadConte
     } while (pageToken)
   } catch (e) {
     await finishRun(run, 'failed', { seen, written, queued, skipped }, since, 0, 0, String(e))
+    markRecorded(e)
     throw e
   }
   await finishRun(run, 'success', { seen, written, queued, skipped }, new Date())
@@ -282,6 +283,7 @@ async function syncCalendar(token: string, ctx: Awaited<ReturnType<typeof loadCo
     } while (pageToken)
   } catch (e) {
     await finishRun(run, 'failed', { seen, written, queued, skipped }, since, 0, 0, String(e))
+    markRecorded(e)
     throw e
   }
   await finishRun(run, 'success', { seen, written, queued, skipped }, new Date())
@@ -384,6 +386,29 @@ async function runFollowups() {
   return { created, cancelled }
 }
 
+// Failures outside syncGmail/syncCalendar (token refresh, context load,
+// follow-ups) used to leave no sync_runs row, so a broken sync looked like
+// "no new mail" for days (2026-11-28..30: invalid Google client secret).
+// Record them as a 'sync' row so the UI's "needs attention" banner fires.
+// Source 'sync' never matches watermark('gmail'|'gcal'), so watermarks are
+// unaffected.
+const recordedErrors = new WeakSet<object>()
+function markRecorded(e: unknown) {
+  if (e && typeof e === 'object') recordedErrors.add(e)
+}
+async function recordFailure(e: unknown) {
+  if (e && typeof e === 'object' && recordedErrors.has(e)) return
+  try {
+    const now = new Date().toISOString()
+    await supa.from('sync_runs').insert({
+      user_id: RUN_USER, source: 'sync', status: 'failed',
+      finished_at: now, error_message: String(e),
+    })
+  } catch (logErr) {
+    console.error('could not record sync failure', logErr)
+  }
+}
+
 async function runSync() {
   const token = await freshAccessToken()
   const ctx = await loadContext()
@@ -399,6 +424,7 @@ Deno.serve(async () => {
     return new Response(JSON.stringify(result), {
       headers: { 'Content-Type': 'application/json' } })
   } catch (e) {
+    await recordFailure(e)
     return new Response(JSON.stringify({ error: String(e) }), { status: 500 })
   }
 })
