@@ -23,6 +23,7 @@ import {
   MapPin,
 } from "lucide-react";
 import ContactJobLinks from "./ContactJobLinks";
+import ResizableTextArea from "./ui/ResizableTextArea";
 
 interface ContactFormProps {
   contact?: Contact | null;
@@ -98,75 +99,6 @@ const combineDate = (month: string, year: string): string => {
   }
 
   return "";
-};
-
-// Resizable text area component for form fields
-const ResizableTextArea = ({
-  value,
-  onChange,
-  placeholder,
-  name,
-  id,
-  className = "",
-  minHeight = 100,
-  maxHeight = 400,
-}: {
-  value: string;
-  onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void;
-  placeholder?: string;
-  name?: string;
-  id?: string;
-  className?: string;
-  minHeight?: number;
-  maxHeight?: number;
-}) => {
-  const [height, setHeight] = useState(minHeight);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      const startY = e.clientY;
-      const startHeight = height;
-
-      const handleMouseMove = (e: MouseEvent) => {
-        const deltaY = e.clientY - startY;
-        const newHeight = Math.max(
-          minHeight,
-          Math.min(maxHeight, startHeight + deltaY),
-        );
-        setHeight(newHeight);
-      };
-
-      const handleMouseUp = () => {
-        document.removeEventListener("mousemove", handleMouseMove);
-        document.removeEventListener("mouseup", handleMouseUp);
-      };
-
-      document.addEventListener("mousemove", handleMouseMove);
-      document.addEventListener("mouseup", handleMouseUp);
-    },
-    [height, minHeight, maxHeight],
-  );
-
-  return (
-    <div className={className}>
-      <textarea
-        ref={textareaRef}
-        value={value}
-        onChange={onChange}
-        placeholder={placeholder}
-        name={name}
-        id={id}
-        className="w-full p-3 text-sm text-slate-700 bg-white border border-slate-200 rounded-lg resize-y focus:outline-none"
-        style={{
-          height: `${height}px`,
-          minHeight: `${minHeight}px`,
-          maxHeight: `${maxHeight}px`,
-        }}
-      />
-    </div>
-  );
 };
 
 export default function ContactForm({

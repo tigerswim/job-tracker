@@ -45,6 +45,8 @@ const InteractionList = lazy(() => import('./InteractionList'))
 // Import new hybrid components
 import ResizablePanel from './ui/ResizablePanel'
 import BottomSheet from './ui/BottomSheet'
+import ResizableTextArea from './ui/ResizableTextArea'
+import { useDebounce } from '@/hooks/useDebounce'
 
 // Constants for performance
 const CONTACTS_PER_PAGE = 50
@@ -111,54 +113,6 @@ const TruncatedText = ({
           <span>Show more</span>
         </button>
       )}
-    </div>
-  )
-}
-
-// Resizable text area component for modal fields
-const ResizableTextArea = ({ 
-  text, 
-  className = '',
-  minHeight = 100,
-  maxHeight = 400
-}: { 
-  text: string | null | undefined
-  className?: string
-  minHeight?: number
-  maxHeight?: number
-}) => {
-  const [height, setHeight] = useState(minHeight)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
-  
-  const handleMouseDown = useCallback((e: React.MouseEvent) => {
-    e.preventDefault()
-    const startY = e.clientY
-    const startHeight = height
-    
-    const handleMouseMove = (e: MouseEvent) => {
-      const deltaY = e.clientY - startY
-      const newHeight = Math.max(minHeight, Math.min(maxHeight, startHeight + deltaY))
-      setHeight(newHeight)
-    }
-    
-    const handleMouseUp = () => {
-      document.removeEventListener('mousemove', handleMouseMove)
-      document.removeEventListener('mouseup', handleMouseUp)
-    }
-    
-    document.addEventListener('mousemove', handleMouseMove)
-    document.addEventListener('mouseup', handleMouseUp)
-  }, [height, minHeight, maxHeight])
-  
-  return (
-    <div className={className}>
-      <textarea
-        ref={textareaRef}
-        value={text || ''}
-        readOnly
-        className="w-full p-3 text-sm text-slate-700 bg-white border border-slate-200 rounded-lg resize-y focus:outline-none"
-        style={{ height: `${height}px`, minHeight: `${minHeight}px`, maxHeight: `${maxHeight}px` }}
-      />
     </div>
   )
 }
@@ -612,7 +566,8 @@ const ContactModal = memo(({ contact, onClose, onEdit }: ContactModalProps) => {
                       {exp.description && (
                         <div className="mt-2">
                           <ResizableTextArea
-                            text={exp.description}
+                            value={exp.description || ''}
+                            readOnly
                             minHeight={80}
                             maxHeight={300}
                           />
@@ -665,7 +620,8 @@ const ContactModal = memo(({ contact, onClose, onEdit }: ContactModalProps) => {
                   <span>Notes</span>
                 </h3>
                 <ResizableTextArea
-                  text={contact.notes}
+                  value={contact.notes || ''}
+                  readOnly
                   minHeight={100}
                   maxHeight={400}
                 />
@@ -767,23 +723,6 @@ const MutualConnections = memo(({ connections, contactNameMap, onConnectionClick
   )
 })
 MutualConnections.displayName = 'MutualConnections'
-
-// Custom hook for debounced search
-const useDebounce = (value: string, delay: number) => {
-  const [debouncedValue, setDebouncedValue] = useState(value)
-
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedValue(value)
-    }, delay)
-
-    return () => {
-      clearTimeout(handler)
-    }
-  }, [value, delay])
-
-  return debouncedValue
-}
 
 export default function ContactList({ initialContactId }: { initialContactId?: string | null } = {}) {
   const queryClient = useQueryClient()
