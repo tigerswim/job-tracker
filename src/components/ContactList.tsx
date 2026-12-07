@@ -25,28 +25,23 @@ import ContactModal from './contacts/ContactModal'
 
 // Constants for performance
 const DEBOUNCE_DELAY = 600
+const NO_JOB_LINKS: Awaited<ReturnType<typeof getJobsForContacts>> = {}
+const NO_INTERACTION_RESULTS: InteractionSearchResult[] = []
 
 export default function ContactList({ initialContactId }: { initialContactId?: string | null } = {}) {
   const queryClient = useQueryClient()
-  const [contacts, setContacts] = useState<Contact[]>([])
-  const [allContacts, setAllContacts] = useState<Contact[]>([]) // Full unfiltered list for name lookup and suggestions
-  const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [editingContact, setEditingContact] = useState<Contact | null>(null)
   const [selectedContactId, setSelectedContactId] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [searchMode, setSearchMode] = useState<'contacts' | 'interactions'>('contacts')
-  const [interactionResults, setInteractionResults] = useState<InteractionSearchResult[]>([])
-  const [interactionSearchLoading, setInteractionSearchLoading] = useState(false)
   const [modalContact, setModalContact] = useState<Contact | null>(null)
-  const [contactIdToJobs, setContactIdToJobs] = useState<Record<string, any[]>>({})
   const [displayedContactsCount, setDisplayedContactsCount] = useState(20)
   const [isLoadingMore, setIsLoadingMore] = useState(false)
 
   // Reminder modal state
   const [showReminderModal, setShowReminderModal] = useState(false)
   const [reminderContact, setReminderContact] = useState<Contact | null>(null)
-  const [jobs, setJobs] = useState<any[]>([])
 
   // Mobile interactions state
   const [showMobileInteractions, setShowMobileInteractions] = useState(false)
@@ -74,25 +69,6 @@ export default function ContactList({ initialContactId }: { initialContactId?: s
 
   const gridCols = getGridColumns()
   
-  // Debug: Log grid changes for development
-  useEffect(() => {
-    if (process.env.NODE_ENV === 'development') {
-      console.log(`Grid columns: ${gridCols}, Available width: ${availableWidth}px`)
-    }
-  }, [gridCols, availableWidth])
-  
-  // Debug: Log mobile interactions state
-  useEffect(() => {
-    if (process.env.NODE_ENV === 'development') {
-      console.log('Mobile interactions state:', {
-        isClient,
-        showMobileInteractions,
-        selectedContactId,
-        isOpen: showMobileInteractions && !!selectedContactId
-      })
-    }
-  }, [isClient, showMobileInteractions, selectedContactId])
-
   // Set client flag after mount
   useEffect(() => {
     setIsClient(true)
@@ -111,44 +87,31 @@ export default function ContactList({ initialContactId }: { initialContactId?: s
     staleTime: 5 * 60 * 1000,
   })
 
-  // Sync cached contacts into local state and kick off job counts
-  useEffect(() => {
-    if (cachedContacts) {
-      setAllContacts(cachedContacts)
-      setLoading(false)
-      if (cachedContacts.length > 0) {
-        getJobsForContacts(cachedContacts.map((c) => c.id))
-          .then((map) => setContactIdToJobs(map))
-          .catch((e) => {
-            console.error('Error fetching jobs for contacts:', e)
-            setContactIdToJobs({})
-          })
-      }
-    }
-  }, [cachedContacts])
+  const allContacts = useMemo(() => cachedContacts ?? [], [cachedContacts])
+  const loading = cachedLoading
+
+  // Linked jobs per contact. Keyed under ['contacts'] so invalidating contacts refreshes it too.
+  const contactIds = useMemo(() => allContacts.map((c) => c.id), [allContacts])
+  const { data: contactIdToJobs = NO_JOB_LINKS } = useQuery({
+    queryKey: ['contacts', 'linked-jobs', contactIds],
+    queryFn: () => getJobsForContacts(contactIds),
+    enabled: contactIds.length > 0,
+    staleTime: 5 * 60 * 1000,
+  })
 
   // Client-side filtering — instant, no network requests
-  useEffect(() => {
-    if (!cachedContacts) return
+  const contacts = useMemo(() => {
     const term = searchTerm.trim().toLowerCase()
-    if (!term) {
-      setContacts(cachedContacts)
-      return
-    }
-    setContacts(cachedContacts.filter(c =>
+    if (!term) return allContacts
+    return allContacts.filter(c =>
       c.name?.toLowerCase().includes(term) ||
       c.company?.toLowerCase().includes(term) ||
       c.job_title?.toLowerCase().includes(term) ||
       c.email?.toLowerCase().includes(term) ||
       c.current_location?.toLowerCase().includes(term) ||
       c.notes?.toLowerCase().includes(term)
-    ))
-  }, [searchTerm, cachedContacts])
-
-  // Loading state: reflect React Query loading on initial mount
-  useEffect(() => {
-    setLoading(cachedLoading)
-  }, [cachedLoading])
+    )
+  }, [searchTerm, allContacts])
 
   // Deep-link: open contact modal when arriving from a reminder email link
   const deepLinkHandled = useRef(false)
@@ -165,20 +128,13 @@ export default function ContactList({ initialContactId }: { initialContactId?: s
     queryClient.invalidateQueries({ queryKey: ['contacts'] })
   }, [queryClient])
 
-  useEffect(() => {
-    if (searchMode !== 'interactions') return
-    if (!debouncedSearchTerm.trim()) {
-      setInteractionResults([])
-      return
-    }
-    let cancelled = false
-    setInteractionSearchLoading(true)
-    searchInteractions(debouncedSearchTerm)
-      .then(results => { if (!cancelled) setInteractionResults(results) })
-      .catch(() => { if (!cancelled) setInteractionResults([]) })
-      .finally(() => { if (!cancelled) setInteractionSearchLoading(false) })
-    return () => { cancelled = true }
-  }, [debouncedSearchTerm, searchMode])
+  // Interaction search. Clearing the box clears results at once instead of after the debounce.
+  const interactionTerm = searchTerm.trim() ? debouncedSearchTerm.trim() : ''
+  const { data: interactionResults = NO_INTERACTION_RESULTS, isFetching: interactionSearchLoading } = useQuery({
+    queryKey: ['interaction-search', interactionTerm],
+    queryFn: () => searchInteractions(interactionTerm),
+    enabled: searchMode === 'interactions' && interactionTerm !== '',
+  })
 
   const handleDelete = useCallback(async (id: string) => {
     if (confirm('Are you sure you want to delete this contact?')) {
@@ -320,23 +276,6 @@ export default function ContactList({ initialContactId }: { initialContactId?: s
     setDisplayedContactsCount(20)
   }, [searchTerm])
 
-  // Load jobs for reminder modal
-  useEffect(() => {
-    const loadJobs = async () => {
-      try {
-        // Import fetchJobs or implement similar function
-        // const jobsData = await fetchJobs()
-        // setJobs(jobsData)
-        setJobs([]) // Placeholder until you implement job loading
-      } catch (error) {
-        console.error('Error loading jobs:', error)
-        setJobs([])
-      }
-    }
-
-    loadJobs()
-  }, [])
-
   if (loading) {
     return (
       <div className="space-y-4 animate-fade-in">
@@ -379,13 +318,13 @@ export default function ContactList({ initialContactId }: { initialContactId?: s
             {/* Mode toggle */}
             <div className="flex items-center gap-1 self-start bg-slate-100 rounded-lg p-1 border border-slate-200">
               <button
-                onClick={() => { setSearchMode('contacts'); setSearchTerm(''); setInteractionResults([]) }}
+                onClick={() => { setSearchMode('contacts'); setSearchTerm('') }}
                 className={`px-3 py-1 rounded-md text-sm font-semibold transition-all duration-150 ${searchMode === 'contacts' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'} ${dmSans.className}`}
               >
                 Contacts
               </button>
               <button
-                onClick={() => { setSearchMode('interactions'); setSearchTerm(''); setInteractionResults([]) }}
+                onClick={() => { setSearchMode('interactions'); setSearchTerm('') }}
                 className={`px-3 py-1 rounded-md text-sm font-semibold transition-all duration-150 ${searchMode === 'interactions' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'} ${dmSans.className}`}
               >
                 Interactions
@@ -452,13 +391,13 @@ export default function ContactList({ initialContactId }: { initialContactId?: s
           {/* Mode toggle */}
           <div className="flex items-center gap-1 mb-2 bg-slate-100 rounded-lg p-1 border border-slate-200 self-start">
             <button
-              onClick={() => { setSearchMode('contacts'); setSearchTerm(''); setInteractionResults([]) }}
+              onClick={() => { setSearchMode('contacts'); setSearchTerm('') }}
               className={`px-3 py-1 rounded-md text-sm font-semibold transition-all duration-150 ${searchMode === 'contacts' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'} ${dmSans.className}`}
             >
               Contacts
             </button>
             <button
-              onClick={() => { setSearchMode('interactions'); setSearchTerm(''); setInteractionResults([]) }}
+              onClick={() => { setSearchMode('interactions'); setSearchTerm('') }}
               className={`px-3 py-1 rounded-md text-sm font-semibold transition-all duration-150 ${searchMode === 'interactions' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'} ${dmSans.className}`}
             >
               Interactions
@@ -576,7 +515,7 @@ export default function ContactList({ initialContactId }: { initialContactId?: s
             </>
           ) : (
             <div className="space-y-3">
-              {!debouncedSearchTerm.trim() ? (
+              {!interactionTerm ? (
                 <div className="text-center py-12">
                   <MessageSquare className="w-12 h-12 text-slate-300 mx-auto mb-4" />
                   <p className={`text-slate-400 ${dmSans.className}`}>Type to search your interactions</p>
@@ -590,7 +529,7 @@ export default function ContactList({ initialContactId }: { initialContactId?: s
               ) : interactionResults.length === 0 ? (
                 <div className="text-center py-12">
                   <MessageSquare className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-                  <p className={`text-slate-500 ${dmSans.className}`}>No interactions found for &ldquo;{debouncedSearchTerm}&rdquo;</p>
+                  <p className={`text-slate-500 ${dmSans.className}`}>No interactions found for &ldquo;{interactionTerm}&rdquo;</p>
                 </div>
               ) : (
                 <>
@@ -726,7 +665,6 @@ export default function ContactList({ initialContactId }: { initialContactId?: s
           onSuccess={handleReminderModalSuccess}
           editingReminder={null}
           contacts={contacts}
-          jobs={jobs}
           prefilledContact={reminderContact}
         />
       )}
