@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useMemo } from 'react'
 import { Interaction } from '@/lib/supabase'
-import { parseInteractionDate } from '@/lib/interaction-date'
+import { formatInteractionDate } from '@/lib/interaction-date'
 import {
   Mail,
   Phone,
@@ -75,42 +75,6 @@ const INTERACTION_TYPE_CONFIG = {
     label: 'Other'
   }
 } as const
-
-// Date formatting — keyed by [todayString, dateString] so cache never serves stale relative labels
-const dateFormatCache = new Map<string, string>()
-
-const formatDate = (dateString: string): string => {
-  const today = new Date()
-  const cacheKey = `${today.toDateString()}|${dateString}`
-  if (dateFormatCache.has(cacheKey)) {
-    return dateFormatCache.get(cacheKey)!
-  }
-
-  const date = parseInteractionDate(dateString)
-  const yesterday = new Date(today)
-  yesterday.setDate(yesterday.getDate() - 1)
-
-  let formatted: string
-  if (date.toDateString() === today.toDateString()) {
-    formatted = 'Today'
-  } else if (date.toDateString() === yesterday.toDateString()) {
-    formatted = 'Yesterday'
-  } else {
-    const diffTime = today.getTime() - date.getTime()
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-
-    if (diffDays <= 7) {
-      formatted = date.toLocaleDateString('en-US', { weekday: 'long' })
-    } else if (date.getFullYear() === today.getFullYear()) {
-      formatted = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-    } else {
-      formatted = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-    }
-  }
-
-  dateFormatCache.set(cacheKey, formatted)
-  return formatted
-}
 
 // Smart text truncation component
 const TruncatedText = ({ 
@@ -188,7 +152,7 @@ export default function InteractionCard({
     INTERACTION_TYPE_CONFIG.other
   , [interaction.type])
   
-  const formattedDate = useMemo(() => formatDate(interaction.date), [interaction.date])
+  const formattedDate = useMemo(() => formatInteractionDate(interaction.date), [interaction.date])
   const Icon = config.icon
 
   const handleEdit = useCallback((e: React.MouseEvent) => {

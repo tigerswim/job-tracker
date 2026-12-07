@@ -5,7 +5,7 @@ import {
   Mail, Phone, Video, Linkedin, Calendar, MessageSquare, ChevronDown, ChevronUp
 } from 'lucide-react'
 import { InteractionSearchResult as InteractionSearchResultType } from '@/lib/interactions'
-import { parseInteractionDate } from '@/lib/interaction-date'
+import { formatInteractionDate } from '@/lib/interaction-date'
 
 interface InteractionSearchResultProps {
   result: InteractionSearchResultType
@@ -21,41 +21,11 @@ const INTERACTION_TYPE_CONFIG = {
   other:      { icon: MessageSquare,bg: 'bg-slate-50',  text: 'text-slate-700',  border: 'border-slate-200',  label: 'Other'      },
 } as const
 
-const dateFormatCache = new Map<string, string>()
-
-function formatDate(dateString: string): string {
-  const today = new Date()
-  const cacheKey = `${today.toDateString()}|${dateString}`
-  if (dateFormatCache.has(cacheKey)) return dateFormatCache.get(cacheKey)!
-
-  const date = parseInteractionDate(dateString)
-  const yesterday = new Date(today)
-  yesterday.setDate(yesterday.getDate() - 1)
-
-  let formatted: string
-  if (date.toDateString() === today.toDateString()) {
-    formatted = 'Today'
-  } else if (date.toDateString() === yesterday.toDateString()) {
-    formatted = 'Yesterday'
-  } else {
-    const diffDays = Math.ceil((today.getTime() - date.getTime()) / (1000 * 60 * 60 * 24))
-    if (diffDays <= 7) {
-      formatted = date.toLocaleDateString('en-US', { weekday: 'long' })
-    } else if (date.getFullYear() === today.getFullYear()) {
-      formatted = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-    } else {
-      formatted = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-    }
-  }
-  dateFormatCache.set(cacheKey, formatted)
-  return formatted
-}
-
 export default function InteractionSearchResult({ result, onOpenContact }: InteractionSearchResultProps) {
   const [expanded, setExpanded] = useState(false)
   const config = INTERACTION_TYPE_CONFIG[result.type] ?? INTERACTION_TYPE_CONFIG.other
   const Icon = config.icon
-  const formattedDate = useMemo(() => formatDate(result.date), [result.date])
+  const formattedDate = useMemo(() => formatInteractionDate(result.date), [result.date])
   const hasMore = result.notes || result.summary.length > 120
 
   return (
