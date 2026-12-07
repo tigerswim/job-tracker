@@ -47,7 +47,10 @@ src/
 │   └── page.tsx          # Main dashboard with tabs
 ├── components/            # React components
 │   ├── modals/           # Modal dialogs
-│   └── reminder-actions/ # Reminder-specific components
+│   ├── contacts/         # ContactList/ContactForm pieces (cards, modal, editors)
+│   ├── jobs/             # JobList pieces (table row, filters, states)
+│   ├── reporting/        # Reporting modals and StatsCard
+│   └── ui/               # Shared UI (BottomSheet, ResizablePanel, ResizableTextArea)
 └── lib/                  # Shared utilities and types
     ├── types/           # TypeScript interfaces
     └── *.ts            # Database queries and business logic
@@ -132,7 +135,8 @@ All API routes follow consistent patterns:
 
 ### Component Architecture
 - Client components use `'use client'` directive
-- Supabase client created via `createClientComponentClient()`
+- Supabase client created via `createClient()` from `@/lib/supabase-ssr/client`
+- Server data is loaded with React Query (`useQuery`); derive lists and stats from query data with `useMemo` rather than copying them into `useState`
 - Form handling with controlled components
 - Modal dialogs for data entry/editing using right-slide panel design
 - Responsive design with TailwindCSS utilities
@@ -151,7 +155,7 @@ Modal components implementing this pattern:
 - `JobForm.tsx` - Job application management
 - `CreateReminderModal.tsx` - Email reminder scheduling
 - `ReminderDetailsModal.tsx` - Reminder detail view
-- `ContactModal` (in ContactList.tsx) - Contact quick view
+- `contacts/ContactModal.tsx` - Contact quick view
 - `JobContactManager.tsx` - Job-contact relationship management
 
 ### Opening a Contact Detail Modal Programmatically
@@ -509,10 +513,6 @@ Symptom: connection pills show the name **twice** ("Tia Cummings-Hopkins Tia Cum
 - CPU: 10-20% idle, 30-40% during file edits
 - Memory: 400-600 MB (previously 1.09 GB)
 
-### Database Connection
-- Dual database support: Supabase for main app, Neon for additional features
-- Environment variable fallback chain: `NETLIFY_DATABASE_URL` → `DATABASE_URL` → `NEON_DATABASE_URL`
-
 ### Fonts (self-hosted — do not use `next/font/google`)
 All fonts load via `next/font/local` from `src/lib/fonts.ts` (Geist, Geist Mono,
 DM Sans, Archivo); WOFF2 files + OFL licenses live in `src/fonts/`. Google Fonts
@@ -540,7 +540,7 @@ font: download Google's latin variable WOFF2 into `src/fonts/` with its
   - `src/lib/__tests__/` — filter sanitization, constant-time secret compare
   - `src/app/api/__tests__/` — authorization gates for all 20 route handlers
 - **`npm test` also runs `tsc --noEmit`** — type errors fail the suite
-- **148 tests** as of 2026-09-25
+- **167 tests** as of 2026-12-06
 
 ### API Route Authorization Tests
 `src/app/api/__tests__/` covers every non-OPTIONS handler, split by auth

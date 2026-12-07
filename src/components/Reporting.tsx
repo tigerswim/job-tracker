@@ -2,46 +2,20 @@
 
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
-import { Contact, Interaction, Job } from '@/lib/supabase'
+import { useState, useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Contact, Job } from '@/lib/supabase'
 import { getJobs } from '@/lib/jobs'
-import {
-  getReportingContacts,
-  getReportingRecentInteractions,
-  ReportingContactRow,
-  RecentInteractionRow,
-} from '@/lib/reporting'
+import { getReportingContacts, getReportingRecentInteractions } from '@/lib/reporting'
 import { getContacts as fetchAllContacts } from '@/lib/contacts'
 import { createClient as createSupabaseBrowserClient } from '@/lib/supabase-ssr/client'
-import {
-  BarChart3,
-  Users,
-  MessageCircle,
-  Search,
-  Filter,
-  ArrowUpDown,
-  ArrowUp,
-  ArrowDown,
-  ExternalLink,
-  Building,
-  Briefcase,
-  Calendar,
-  Mail,
-  Phone,
-  Video,
-  Linkedin,
-  User,
-  Clock,
-  Network,
-  TrendingUp,
-  Activity,
-  UserPlus,
-  MessageSquare,
-  Target,
-  Eye,
-  Bell // Added Bell icon for Reminders
-} from 'lucide-react'
+import { BarChart3, Users, MessageCircle, Search, ArrowUpDown, ArrowUp, ArrowDown, Building, Briefcase, Calendar, Mail, Phone, Video, Linkedin, User, Network, Activity, MessageSquare, Bell } from 'lucide-react'
 import dynamic from 'next/dynamic'
+import { mapReportingContacts, mapReportingInteractions, computeContactStats, computeInteractionStats } from '@/lib/reportingData'
+import { ContactWithJobs, InteractionWithContact, SortDirection, ContactSortField, InteractionSortField, ReportingSection } from '@/lib/types/reporting'
+import ContactModal from './reporting/ReportingContactModal'
+import InteractionModal from './reporting/InteractionModal'
+import StatsCard from './reporting/StatsCard'
 
 const RemindersManagement = dynamic(
   () => import('./RemindersManagement'),
@@ -53,346 +27,43 @@ const ChartsSection = dynamic(
   { ssr: false }
 )
 
-export function ReportingPage() {
-  return (
-    <div>
-      <RemindersManagement />
-    </div>
-  )
-}
+const NO_CONTACTS: ContactWithJobs[] = []
+const NO_INTERACTIONS: InteractionWithContact[] = []
+const NO_JOBS: Job[] = []
+const NO_CHART_CONTACTS: Contact[] = []
 
-/* ----------------------------- Types ---------------------------- */
-
-interface ContactWithJobs extends Contact {
-  linkedJobsCount?: number
-  linkedJobs?: any[]
-  lastInteractionDate?: string
-  interactionCount?: number
-  mutual_connections_count?: number
-}
-
-interface InteractionWithContact extends Interaction {
-  contact?: Contact
-}
-
-interface InteractionStats {
-  totalInteractions: number
-  thisMonth: number
-  lastMonth: number
-  byType: { [key: string]: number }
-  recentActivity: InteractionWithContact[]
-}
-
-interface ContactStats {
-  totalContacts: number
-  withJobs: number
-  withMutualConnections: number
-  topCompanies: { company: string; count: number }[]
-  recentContacts: ContactWithJobs[]
-}
-
-type SortDirection = 'asc' | 'desc' | null
-type ContactSortField =
-  | 'name'
-  | 'company'
-  | 'job_title'
-  | 'mutual_connections_count'
-  | 'linkedJobsCount'
-  | 'lastInteraction'
-type InteractionSortField = 'date' | 'contact_name' | 'type' | 'summary'
-
-// Updated to include reminders section type
-type ReportingSection = 'overview' | 'contacts' | 'interactions' | 'reminders'
-
-/* --------------------------------- Modals ---------------------------------- */
-
-interface ContactModalProps {
-  contact: Contact
-  onClose: () => void
-}
-
-function ContactModal({ contact, onClose }: ContactModalProps) {
-  return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-      <div className="bg-white/95 backdrop-blur-xl rounded-2xl border-2 border-slate-200 shadow-2xl w-full max-w-2xl max-h-[80vh] overflow-hidden animate-scale-in">
-        {/* Header */}
-        <div className="bg-gradient-to-br from-slate-900 to-slate-700 px-6 py-4 text-white border-b-2 border-slate-600">
-          <div className="flex justify-between items-center">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center">
-                <User className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-xl font-bold">{contact.name}</h2>
-                <p className="text-blue-100 text-sm">Contact Details</p>
-              </div>
-            </div>
-            <button
-              onClick={onClose}
-              className="p-2 text-white/80 hover:text-white hover:bg-white/20 rounded-lg transition-all duration-200"
-            >
-              ×
-            </button>
-          </div>
-        </div>
-
-        {/* Content */}
-        <div className="p-6 overflow-y-auto max-h-[calc(80vh-80px)]">
-          <div className="space-y-6">
-            {(contact.job_title || contact.company) && (
-              <div>
-                <h3 className="flex items-center space-x-2 text-slate-700 font-semibold mb-2">
-                  <Building className="w-4 h-4" />
-                  <span>Current Role</span>
-                </h3>
-                <div className="bg-slate-50 rounded-lg p-4 border border-slate-200">
-                  <p className="font-medium">
-                    {contact.job_title && contact.company
-                      ? `${contact.job_title} at ${contact.company}`
-                      : contact.job_title || contact.company}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            <div>
-              <h3 className="flex items-center space-x-2 text-slate-700 font-semibold mb-2">
-                <Mail className="w-4 h-4" />
-                <span>Contact Information</span>
-              </h3>
-              <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
-                {contact.email && (
-                  <div className="flex items-center space-x-2 text-sm">
-                    <Mail className="w-4 h-4 text-slate-400" />
-                    <span>{contact.email}</span>
-                  </div>
-                )}
-                {contact.phone && (
-                  <div className="flex items-center space-x-2 text-sm">
-                    <Phone className="w-4 h-4 text-slate-400" />
-                    <span>{contact.phone}</span>
-                  </div>
-                )}
-                {contact.linkedin_url && (
-                  <div className="flex items-center space-x-2 text-sm">
-                    <Linkedin className="w-4 h-4 text-slate-400" />
-                    <a
-                      href={contact.linkedin_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-blue-600 hover:text-blue-800 flex items-center space-x-1"
-                    >
-                      <span>LinkedIn Profile</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {contact.mutual_connections && contact.mutual_connections.length > 0 && (
-              <div>
-                <h3 className="flex items-center space-x-2 text-slate-700 font-semibold mb-2">
-                  <Network className="w-4 h-4" />
-                  <span>Mutual Connections</span>
-                </h3>
-                <div className="bg-slate-50 rounded-lg p-4 border border-slate-200">
-                  <div className="flex flex-wrap gap-2">
-                    {contact.mutual_connections.map((connection, idx) => (
-                      <span
-                        key={idx}
-                        className="px-2 py-1 bg-blue-100 text-blue-700 rounded-full text-sm"
-                      >
-                        {connection}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {contact.notes && (
-              <div>
-                <h3 className="flex items-center space-x-2 text-slate-700 font-semibold mb-2">
-                  <MessageCircle className="w-4 h-4" />
-                  <span>Notes</span>
-                </h3>
-                <div className="bg-slate-50 rounded-lg p-4 border border-slate-200">
-                  <p className="text-sm text-slate-700 whitespace-pre-wrap">{contact.notes}</p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-interface InteractionModalProps {
-  interaction: InteractionWithContact
-  onClose: () => void
-}
-
-function InteractionModal({ interaction, onClose }: InteractionModalProps) {
-  const getInteractionIcon = (type: string) => {
-    switch (type) {
-      case 'email': return Mail
-      case 'phone': return Phone
-      case 'video_call': return Video
-      case 'linkedin': return Linkedin
-      case 'meeting': return Calendar
-      default: return MessageCircle
-    }
+async function loadReportingData() {
+  const { data: { user } } = await createSupabaseBrowserClient().auth.getUser()
+  if (!user) {
+    return { contacts: NO_CONTACTS, interactions: NO_INTERACTIONS, jobs: NO_JOBS, contactsForCharts: NO_CHART_CONTACTS }
   }
-  const Icon = getInteractionIcon(interaction.type)
-
-  return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-      <div className="bg-white/95 backdrop-blur-xl rounded-2xl border-2 border-slate-200 shadow-2xl w-full max-w-2xl max-h-[80vh] overflow-hidden animate-scale-in">
-        {/* Header */}
-        <div className="bg-gradient-to-br from-emerald-600 to-green-700 px-6 py-4 text-white border-b-2 border-emerald-600">
-          <div className="flex justify-between items-center">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center">
-                <Icon className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-xl font-bold">Interaction Details</h2>
-                <p className="text-green-100 text-sm">
-                  {interaction.contact?.name} • {interaction.date}
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={onClose}
-              className="p-2 text-white/80 hover:text-white hover:bg-white/20 rounded-lg transition-all duration-200"
-            >
-              ×
-            </button>
-          </div>
-        </div>
-
-        {/* Content */}
-        <div className="p-6">
-          <div className="space-y-6">
-            <div>
-              <h3 className="flex items-center space-x-2 text-slate-700 font-semibold mb-2">
-                <MessageCircle className="w-4 h-4" />
-                <span>Summary</span>
-              </h3>
-              <div className="bg-slate-50 rounded-lg p-4 border border-slate-200">
-                <p className="font-medium text-slate-800">{interaction.summary}</p>
-              </div>
-            </div>
-
-            <div>
-              <h3 className="flex items-center space-x-2 text-slate-700 font-semibold mb-2">
-                <Clock className="w-4 h-4" />
-                <span>Details</span>
-              </h3>
-              <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
-                <div className="flex items-center space-x-2">
-                  <Icon className="w-4 h-4 text-slate-500" />
-                  <span className="text-sm font-medium">Type:</span>
-                  <span className="text-sm capitalize">{interaction.type.replace('_', ' ')}</span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Calendar className="w-4 h-4 text-slate-500" />
-                  <span className="text-sm font-medium">Date:</span>
-                  <span className="text-sm">{new Date(interaction.date).toLocaleDateString()}</span>
-                </div>
-              </div>
-            </div>
-
-            {interaction.notes && (
-              <div>
-                <h3 className="flex items-center space-x-2 text-slate-700 font-semibold mb-2">
-                  <MessageCircle className="w-4 h-4" />
-                  <span>Notes</span>
-                </h3>
-                <div className="bg-slate-50 rounded-lg p-4 border border-slate-200">
-                  <p className="text-sm text-slate-700 whitespace-pre-wrap">{interaction.notes}</p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/* ------------------------------ Stats card UI ------------------------------ */
-
-interface StatsCardProps {
-  title: string
-  value: string | number
-  subtitle?: string
-  icon: React.ComponentType<any>
-  trend?: { value: number; isPositive: boolean }
-  color: string
-}
-
-function StatsCard({ title, value, subtitle, icon: Icon, trend, color }: StatsCardProps) {
-  return (
-    <div className="bg-white/60 backdrop-blur-sm rounded-xl border-2 border-slate-200 shadow-sm p-4 hover:shadow-lg hover:-translate-y-1 transition-all duration-200 group">
-      <div className="flex items-center justify-between mb-2">
-        <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${color} flex items-center justify-center shadow-sm group-hover:shadow-md transition-all duration-200`}>
-          <Icon className="w-4 h-4 text-white" />
-        </div>
-        {trend && (
-          <div
-            className={`flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium ${
-              trend.isPositive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-            }`}
-          >
-            <TrendingUp className={`w-3 h-3 ${trend.isPositive ? '' : 'rotate-180'}`} />
-            <span>{Math.abs(trend.value)}%</span>
-          </div>
-        )}
-      </div>
-      <div className="space-y-1">
-        <div className="text-2xl font-bold text-slate-800">{value}</div>
-        <div className="text-sm font-medium text-slate-600">{title}</div>
-        {subtitle && <div className="text-xs text-slate-500">{subtitle}</div>}
-      </div>
-    </div>
-  )
-}
-
-/* ------------------------------- Quick actions ------------------------------ */
-
-function QuickActions() {
-  return (
-    <div className="bg-white/60 backdrop-blur-sm rounded-xl border border-slate-200/60 shadow-sm p-4">
-      <h3 className="font-semibold text-slate-800 mb-3 flex items-center space-x-2">
-        <Target className="w-4 h-4" />
-        <span>Quick Actions</span>
-      </h3>
-      <div className="space-y-2">
-        <button className="w-full text-left px-3 py-2 text-sm bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg transition-colors">
-          Schedule follow-ups
-        </button>
-        <button className="w-full text-left px-3 py-2 text-sm bg-green-50 hover:bg-green-100 text-green-700 rounded-lg transition-colors">
-          Export contact list
-        </button>
-        <button className="w-full text-left px-3 py-2 text-sm bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg transition-colors">
-          Generate reports
-        </button>
-      </div>
-    </div>
-  )
+  const [contactRows, interactionRows, jobs, contactsForCharts] = await Promise.all([
+    getReportingContacts({ userId: user.id, sort: 'last_interaction', dir: 'desc', limit: 10000, offset: 0 }),
+    getReportingRecentInteractions({ userId: user.id, limit: 500 }),
+    getJobs(),
+    fetchAllContacts(),
+  ])
+  return {
+    contacts: mapReportingContacts(contactRows, user.id),
+    interactions: mapReportingInteractions(interactionRows, user.id),
+    jobs,
+    contactsForCharts,
+  }
 }
 
 /* ------------------------------- Main component ----------------------------- */
 
 export default function Reporting() {
-  const [contacts, setContacts] = useState<ContactWithJobs[]>([])
-  const [interactions, setInteractions] = useState<InteractionWithContact[]>([])
-  const [jobs, setJobs] = useState<Job[]>([])
-  const [contactsForCharts, setContactsForCharts] = useState<Contact[]>([])
-  const [loading, setLoading] = useState(true)
+  // One query for the whole page. staleTime 0: cached data shows at once on a revisit
+  // and is refetched in the background, so numbers edited elsewhere stay current.
+  const { data, isLoading: loading } = useQuery({
+    queryKey: ['reporting'],
+    queryFn: loadReportingData,
+  })
+  const contacts = data?.contacts ?? NO_CONTACTS
+  const interactions = data?.interactions ?? NO_INTERACTIONS
+  const jobs = data?.jobs ?? NO_JOBS
+  const contactsForCharts = data?.contactsForCharts ?? NO_CHART_CONTACTS
   // Updated to include reminders in the active section type
   const [activeSection, setActiveSection] = useState<ReportingSection>('overview')
 
@@ -417,164 +88,9 @@ export default function Reporting() {
   const [selectedInteraction, setSelectedInteraction] =
     useState<InteractionWithContact | null>(null)
 
-  // Stats
-  const [contactStats, setContactStats] = useState<ContactStats | null>(null)
-  const [interactionStats, setInteractionStats] =
-    useState<InteractionStats | null>(null)
-
-  // Load with RPCs (fast) but keep the same UI
-  useEffect(() => {
-    let mounted = true
-    async function loadReportingData() {
-      setLoading(true)
-      const supabase = createSupabaseBrowserClient()
-      const { data: { user } } = await supabase.auth.getUser()
-      console.log('Reporting: Loading data for user:', user?.id, 'email:', user?.email)
-      if (!mounted || !user) { setLoading(false); return }
-
-      const [contactsData, interactionsData, jobsData, allContactsData] = await Promise.all([
-        getReportingContacts({
-          userId: user.id,
-          sort: 'last_interaction',
-          dir: 'desc',
-          limit: 10000,
-          offset: 0
-        }),
-        getReportingRecentInteractions({ userId: user.id, limit: 500 }),
-        getJobs(),
-        fetchAllContacts()
-      ])
-
-      // Debug logging
-      console.log('RPC returned contacts:', contactsData.length)
-      console.log('RPC returned interactions:', interactionsData.length)
-      
-      // Debug mutual connections data
-      console.log('Sample contact data:', contactsData.slice(0, 3))
-      console.log('Contacts with mutual_connections field:', contactsData.filter(c => c.mutual_connections).length)
-      console.log('Contacts with mutual_connections_count > 0:', contactsData.filter(c => c.mutual_connections_count > 0).length)
-
-      // Map to your existing shapes with ALL fields properly populated
-      const mappedContacts: ContactWithJobs[] = contactsData.map((r) => ({
-        id: r.contact_id,
-        name: r.name ?? '',
-        company: r.company ?? undefined,
-        job_title: r.job_title ?? undefined,
-        email: r.email ?? undefined,
-        phone: r.phone ?? undefined,
-        linkedin_url: r.linkedin_url ?? undefined,
-        notes: r.notes ?? undefined,
-        experience: [],
-        education: [],
-        // Use the count from RPC, but fallback to array length if available
-        mutual_connections: r.mutual_connections ?? [],
-        user_id: user.id,
-        created_at: '',
-        updated_at: '',
-        linkedJobsCount: r.linked_jobs_count,
-        lastInteractionDate: r.last_interaction_date ?? undefined,
-        interactionCount: r.interaction_count,
-        // Store the mutual connections count for easy access
-        mutual_connections_count: r.mutual_connections_count || 0
-      }))
-
-      const mappedInteractions: InteractionWithContact[] = interactionsData.map((r) => ({
-        id: r.interaction_id,
-        contact_id: r.contact_id,
-        type: r.type as Interaction['type'],
-        date: r.date,
-        summary: r.summary ?? '',
-        notes: r.notes ?? undefined,
-        user_id: user.id,
-        created_at: '',
-        updated_at: '',
-        contact: {
-          id: r.contact_id,
-          name: r.contact_name ?? 'Unknown Contact',
-          user_id: user.id,
-          created_at: '',
-          updated_at: '',
-          mutual_connections: [],
-          experience: [],
-          education: []
-        } as Contact
-      }))
-
-      // FIXED: Stats derived client-side with correct calculations
-      const now = new Date()
-      const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1)
-      const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-      const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0)
-
-      const thisMonthCount = mappedInteractions.filter(i => new Date(i.date) >= thisMonthStart).length
-      const lastMonthCount = mappedInteractions.filter(i => {
-        const d = new Date(i.date)
-        return d >= lastMonthStart && d <= lastMonthEnd
-      }).length
-
-      const byType = mappedInteractions.reduce((acc, i) => {
-        acc[i.type] = (acc[i.type] || 0) + 1
-        return acc
-      }, {} as Record<string, number>)
-
-      // FIXED: Only count companies that actually exist
-      const companyCounts = mappedContacts.reduce((acc, c) => {
-        if (c.company && c.company.trim()) {
-          acc[c.company] = (acc[c.company] || 0) + 1
-        }
-        return acc
-      }, {} as Record<string, number>)
-
-      const topCompanies = Object.entries(companyCounts)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 5)
-        .map(([company, count]) => ({ company, count }))
-
-      // FIXED: Correct mutual connections count using the count field from RPC
-      const withMutualConnections = contactsData.filter(c => 
-        (c.mutual_connections_count || 0) > 0
-      ).length
-      
-      // Debug the calculation
-      console.log('Contacts with mutual_connections_count > 0:', withMutualConnections)
-      console.log('Sample mutual_connections_count values:', contactsData.slice(0, 10).map(c => c.mutual_connections_count))
-
-      setContactStats({
-        totalContacts: mappedContacts.length,
-        withJobs: mappedContacts.filter(c => (c.linkedJobsCount || 0) > 0).length,
-        withMutualConnections,
-        topCompanies,
-        recentContacts: mappedContacts
-          .filter(c => c.lastInteractionDate)
-          .sort((a, b) => {
-            const dateA = a.lastInteractionDate ? new Date(a.lastInteractionDate) : new Date(0)
-            const dateB = b.lastInteractionDate ? new Date(b.lastInteractionDate) : new Date(0)
-            return dateB.getTime() - dateA.getTime()
-          })
-          .slice(0, 5)
-      })
-
-      setInteractionStats({
-        totalInteractions: mappedInteractions.length,
-        thisMonth: thisMonthCount,
-        lastMonth: lastMonthCount,
-        byType,
-        recentActivity: mappedInteractions
-          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-          .slice(0, 8)
-      })
-
-      if (mounted) {
-        setContacts(mappedContacts)
-        setInteractions(mappedInteractions)
-        setJobs(jobsData)
-        setContactsForCharts(allContactsData)
-        setLoading(false)
-      }
-    }
-    loadReportingData()
-    return () => { mounted = false }
-  }, [])
+  const contactStats = useMemo(() => (data ? computeContactStats(contacts) : null), [data, contacts])
+  const interactionStats = useMemo(
+    () => (data ? computeInteractionStats(interactions) : null), [data, interactions])
 
   /* ---------------------- Filtering/sorting (unchanged) --------------------- */
 
@@ -593,8 +109,8 @@ export default function Reporting() {
     }
     if (contactSort.field && contactSort.direction) {
       filtered.sort((a, b) => {
-        let aValue: any
-        let bValue: any
+        let aValue: string | number | Date
+        let bValue: string | number | Date
         switch (contactSort.field) {
           case 'name':
             aValue = a.name.toLowerCase(); bValue = b.name.toLowerCase(); break
@@ -633,8 +149,8 @@ export default function Reporting() {
     }
     if (interactionSort.field && interactionSort.direction) {
       filtered.sort((a, b) => {
-        let aValue: any
-        let bValue: any
+        let aValue: string | number | Date
+        let bValue: string | number | Date
         switch (interactionSort.field) {
           case 'date': aValue = new Date(a.date); bValue = new Date(b.date); break
           case 'contact_name':
