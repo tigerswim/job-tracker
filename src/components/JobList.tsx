@@ -11,13 +11,6 @@ import JobContactManager from './JobContactManager'
 import CreateReminderModal from './modals/CreateReminderModal'
 import { dmSans, archivo } from '@/lib/fonts'
 
-// Types
-interface JobListState {
-  jobs: JobWithContacts[]
-  loading: boolean
-  error: string | null
-}
-
 import { SortField, SortConfig } from './jobs/types'
 import ContactModal from './jobs/JobContactModal'
 import SortableHeader from './jobs/SortableHeader'
@@ -28,13 +21,9 @@ import StatusFilter from './jobs/StatusFilter'
 export default function JobList({ initialJobId }: { initialJobId?: string | null } = {}) {
   const queryClient = useQueryClient()
 
-  // State management
-  const [state, setState] = useState<JobListState>({
-    jobs: [],
-    loading: true,
-    error: null
-  })
-  
+  // Delete failures; load failures come from the query
+  const [actionError, setActionError] = useState<string | null>(null)
+
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [sortConfig, setSortConfig] = useState<SortConfig>({ 
@@ -49,16 +38,14 @@ export default function JobList({ initialJobId }: { initialJobId?: string | null
   // Reminder modal state
   const [showReminderModal, setShowReminderModal] = useState(false)
   const [reminderJob, setReminderJob] = useState<Job | null>(null)
-  const [contacts, setContacts] = useState<Contact[]>([])
-  const [jobs, setJobs] = useState<Job[]>([])
 
   // Sorting function
   const sortJobs = useCallback((jobs: JobWithContacts[], config: SortConfig): JobWithContacts[] => {
     if (!config.field) return jobs
 
     return [...jobs].sort((a, b) => {
-      let aValue: any
-      let bValue: any
+      let aValue: string | number
+      let bValue: string | number
 
       switch (config.field) {
         case 'job_title':
@@ -157,25 +144,16 @@ export default function JobList({ initialJobId }: { initialJobId?: string | null
       const success = await deleteJob(jobId)
       
       if (success) {
-        // Optimistic update
-        setState(prev => ({
-          ...prev,
-          jobs: prev.jobs.filter(job => job.id !== jobId)
-        }))
+        queryClient.setQueryData<JobWithContacts[]>(['jobs'], (prev) =>
+          prev?.filter((job) => job.id !== jobId))
       } else {
-        setState(prev => ({
-          ...prev,
-          error: 'Failed to delete job'
-        }))
+        setActionError('Failed to delete job')
       }
     } catch (error) {
       console.error('Error deleting job:', error)
-      setState(prev => ({
-        ...prev,
-        error: 'Failed to delete job'
-      }))
+      setActionError('Failed to delete job')
     }
-  }, [])
+  }, [queryClient])
 
   const handleManageContacts = useCallback((job: Job) => {
     setSelectedJob(job)
@@ -204,31 +182,19 @@ export default function JobList({ initialJobId }: { initialJobId?: string | null
   }, [queryClient])
 
   const handleRetry = useCallback(() => {
+    setActionError(null)
     refetchJobs()
   }, [refetchJobs])
 
   const handleClearCacheRetry = useCallback(() => {
+    setActionError(null)
     clearJobsCache()
     refetchJobs()
   }, [refetchJobs])
 
-  // Sync React Query result into existing state shape
-  useEffect(() => {
-    if (jobsLoading) {
-      setState(prev => ({ ...prev, loading: true, error: null }))
-      return
-    }
-    if (jobsError) {
-      setState(prev => ({ ...prev, error: 'Failed to load jobs. Please try refreshing the page.', loading: false }))
-      return
-    }
-    if (cachedJobs) {
-      setState(prev => ({ ...prev, jobs: cachedJobs, loading: false, error: null }))
-      // cachedJobs are already full Job rows; the previous field-by-field copy
-      // silently dropped user_id (and any column added later).
-      setJobs(cachedJobs)
-    }
-  }, [cachedJobs, jobsLoading, jobsError])
+  const jobs = useMemo(() => cachedJobs ?? [], [cachedJobs])
+  const loading = jobsLoading
+  const error = jobsError ? 'Failed to load jobs. Please try refreshing the page.' : actionError
 
   // Deep-link: open job form when arriving from a reminder email link
   const deepLinkHandled = useRef(false)
@@ -253,17 +219,15 @@ export default function JobList({ initialJobId }: { initialJobId?: string | null
   const handleJobFormSubmit = useCallback((job: Job) => {
     if (selectedJob) {
       // Update existing job
-      setState(prev => ({
-        ...prev,
-        jobs: prev.jobs.map(j => j.id === job.id ? { ...j, ...job, contacts: j.contacts } : j)
-      }))
+      queryClient.setQueryData<JobWithContacts[]>(['jobs'], (prev) =>
+        prev?.map(j => j.id === job.id ? { ...j, ...job, contacts: j.contacts } : j))
     } else {
       // Add new job (will be reloaded)
       loadJobs()
     }
     setShowJobForm(false)
     setSelectedJob(null)
-  }, [selectedJob, loadJobs])
+  }, [selectedJob, loadJobs, queryClient])
 
   const handleAddJob = useCallback(() => {
     setShowJobForm(true)
@@ -289,32 +253,15 @@ export default function JobList({ initialJobId }: { initialJobId?: string | null
     // Could optionally show a success message or refresh data
   }, [])
 
-  // Load contacts for reminder modal (you might want to implement getContacts if not available)
-  useEffect(() => {
-    const loadContacts = async () => {
-      try {
-        // Import getContacts or implement similar function
-        // const contactsData = await getContacts()
-        // setContacts(contactsData)
-        setContacts([]) // Placeholder until you implement contact loading
-      } catch (error) {
-        console.error('Error loading contacts:', error)
-        setContacts([])
-      }
-    }
-
-    loadContacts()
-  }, [])
-
   // Memoized status counts - dynamic approach based on actual data
   const statusCounts = useMemo(() => {
-    if (!state.jobs || !Array.isArray(state.jobs)) {
+    if (!jobs || !Array.isArray(jobs)) {
       return { all: 0 }
     }
     
-    const counts: Record<string, number> = { all: state.jobs.length }
+    const counts: Record<string, number> = { all: jobs.length }
     
-    state.jobs.forEach(job => {
+    jobs.forEach(job => {
       if (job && job.status) {
         // Use the exact status from the job (no normalization)
         counts[job.status] = (counts[job.status] || 0) + 1
@@ -322,18 +269,18 @@ export default function JobList({ initialJobId }: { initialJobId?: string | null
     })
     
     return counts
-  }, [state.jobs])
+  }, [jobs])
 
   // Memoized filtered and sorted jobs
   const processedJobs = useMemo(() => {
-    if (!state.jobs || !Array.isArray(state.jobs) || state.jobs.length === 0) {
+    if (!jobs || !Array.isArray(jobs) || jobs.length === 0) {
       return []
     }
     
     const searchLower = searchTerm.toLowerCase().trim()
     
     // First filter
-    const filteredJobs = state.jobs.filter(job => {
+    const filteredJobs = jobs.filter(job => {
       if (!job) return false
       
       // Status filter - use exact matching (most selective filter first)
@@ -356,7 +303,7 @@ export default function JobList({ initialJobId }: { initialJobId?: string | null
 
     // Then sort
     return sortJobs(filteredJobs, sortConfig)
-  }, [state.jobs, searchTerm, statusFilter, sortConfig, sortJobs])
+  }, [jobs, searchTerm, statusFilter, sortConfig, sortJobs])
 
   // ESC key handling
   useEffect(() => {
@@ -385,15 +332,15 @@ export default function JobList({ initialJobId }: { initialJobId?: string | null
   }, [showJobForm, selectedContact, showContactManager, showReminderModal])
 
   // Loading state
-  if (state.loading) {
+  if (loading) {
     return <LoadingSkeleton />
   }
 
   // Error state with retry option
-  if (state.error) {
+  if (error) {
     return (
       <ErrorState 
-        error={state.error}
+        error={error}
         onRetry={handleRetry}
         onClearCacheRetry={handleClearCacheRetry}
       />
@@ -508,7 +455,7 @@ export default function JobList({ initialJobId }: { initialJobId?: string | null
       {/* Jobs Table */}
       {processedJobs.length === 0 ? (
         <EmptyState
-          hasJobs={state.jobs.length > 0}
+          hasJobs={jobs.length > 0}
           onAddJob={handleAddJob}
         />
       ) : (
@@ -613,7 +560,6 @@ export default function JobList({ initialJobId }: { initialJobId?: string | null
           onClose={handleReminderModalClose}
           onSuccess={handleReminderModalSuccess}
           editingReminder={null}
-          contacts={contacts}
           jobs={jobs}
           prefilledJob={reminderJob}
         />
