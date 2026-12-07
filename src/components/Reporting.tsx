@@ -5,6 +5,12 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Contact, Interaction, Job } from '@/lib/supabase'
 import { getJobs } from '@/lib/jobs'
+import {
+  getReportingContacts,
+  getReportingRecentInteractions,
+  ReportingContactRow,
+  RecentInteractionRow,
+} from '@/lib/reporting'
 import { getContacts as fetchAllContacts } from '@/lib/contacts'
 import { createClient as createSupabaseBrowserClient } from '@/lib/supabase-ssr/client'
 import {
@@ -97,99 +103,6 @@ type InteractionSortField = 'date' | 'contact_name' | 'type' | 'summary'
 
 // Updated to include reminders section type
 type ReportingSection = 'overview' | 'contacts' | 'interactions' | 'reminders'
-
-/* -------------------------- RPC result type shapes -------------------------- */
-
-type RPCContactRow = {
-  contact_id: string
-  name: string | null
-  company: string | null
-  job_title: string | null
-  linked_jobs_count: number
-  last_interaction_date: string | null
-  interaction_count: number
-  mutual_connections_count: number
-  mutual_connections: string[] | null
-  email: string | null
-  phone: string | null
-  linkedin_url: string | null
-  notes: string | null
-}
-
-type RPCRecentInteractionRow = {
-  interaction_id: string
-  date: string
-  type: string
-  summary: string | null
-  notes: string | null
-  contact_id: string
-  contact_name: string | null
-}
-
-type ReportingSort =
-  | 'name'
-  | 'company'
-  | 'job_title'
-  | 'linkedJobsCount'
-  | 'mutual_connections_count'
-  | 'last_interaction'
-type SortDir = 'asc' | 'desc'
-
-/* -------------------------- Minimal RPC call helpers ------------------------ */
-
-async function rpcReportingContacts(params: {
-  userId: string
-  search?: string | null
-  sort?: ReportingSort
-  dir?: SortDir
-  limit?: number
-  offset?: number
-}): Promise<RPCContactRow[]> {
-  const {
-    userId,
-    search = null,
-    sort = 'last_interaction',
-    dir = 'desc',
-    limit = 10000,
-    offset = 0
-  } = params
-
-  const supabase = createSupabaseBrowserClient()
-  console.log('RPC reporting_contacts: Calling with user ID:', userId)
-  const { data, error } = await supabase.rpc('reporting_contacts', {
-    p_user_id: userId,
-    p_search: search,
-    p_sort: sort,
-    p_dir: dir,
-    p_limit: limit,
-    p_offset: offset
-  })
-  if (error) {
-    console.error('reporting_contacts RPC error:', error)
-    return []
-  }
-  console.log('RPC reporting_contacts: Retrieved', data?.length || 0, 'contacts')
-  return (data ?? []) as RPCContactRow[]
-}
-
-async function rpcReportingRecentInteractions(params: {
-  userId: string
-  limit?: number
-}): Promise<RPCRecentInteractionRow[]> {
-  const { userId, limit = 100 } = params
-  const supabase = createSupabaseBrowserClient()
-  console.log('RPC reporting_recent_interactions: Calling with user ID:', userId)
-  const { data, error } = await supabase.rpc('reporting_recent_interactions', {
-    p_user_id: userId,
-    p_limit: limit
-  })
-  if (error) {
-    console.error('reporting_recent_interactions RPC error:', error)
-    return []
-  }
-  console.log('RPC reporting_recent_interactions: Retrieved', data?.length || 0, 'interactions')
-  return (data ?? []) as RPCRecentInteractionRow[]
-}
 
 /* --------------------------------- Modals ---------------------------------- */
 
@@ -520,14 +433,14 @@ export default function Reporting() {
       if (!mounted || !user) { setLoading(false); return }
 
       const [contactsData, interactionsData, jobsData, allContactsData] = await Promise.all([
-        rpcReportingContacts({
+        getReportingContacts({
           userId: user.id,
           sort: 'last_interaction',
           dir: 'desc',
           limit: 10000,
           offset: 0
         }),
-        rpcReportingRecentInteractions({ userId: user.id, limit: 500 }),
+        getReportingRecentInteractions({ userId: user.id, limit: 500 }),
         getJobs(),
         fetchAllContacts()
       ])
