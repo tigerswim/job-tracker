@@ -1,17 +1,5 @@
-// src/lib/supabase.ts - shared database types + a plain (unauthenticated) client.
-// Auth-aware clients live in src/lib/supabase-ssr/ (browser + server).
-import { createClient } from '@supabase/supabase-js'
-import { createClient as createBrowserClient } from '@/lib/supabase-ssr/client'
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-
-// Plain client — carries no user session. Use the ssr clients for anything
-// that must respect RLS as the signed-in user.
-export const supabase = createClient(supabaseUrl, supabaseAnonKey)
-
-/** @deprecated Import createClient from '@/lib/supabase-ssr/client' instead. */
-export const createSupabaseClient = () => createBrowserClient()
+// src/lib/supabase.ts - shared database types.
+// Supabase clients live in src/lib/supabase-ssr/ (browser + server).
 
 export interface Contact {
   id: string

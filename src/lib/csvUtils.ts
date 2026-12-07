@@ -3,7 +3,7 @@ import { Job, Contact, Interaction } from './supabase'
 import { fetchJobs } from './jobs'
 import { getContacts } from './contacts'
 import { getAllInteractions } from './interactions'
-import { supabase } from './supabase'
+import { createClient } from '@/lib/supabase-ssr/client'
 
 // Date field mappings for different data types - Updated to match actual database schema
 const DATE_FIELDS = {
@@ -27,7 +27,7 @@ async function checkJobDuplicates(newJobs: any[], userId: string): Promise<{
   duplicates: any[]
   duplicateDetails: Array<{job_title: string, company: string, status: string, reason: string}>
 }> {
-  const { data: existingJobs, error } = await supabase
+  const { data: existingJobs, error } = await createClient()
     .from('jobs')
     .select('job_title, company, status')
     .eq('user_id', userId)
@@ -70,7 +70,7 @@ async function checkContactDuplicates(newContacts: any[], userId: string): Promi
   duplicates: any[]
   duplicateDetails: Array<{name: string, current_role: string, reason: string}>
 }> {
-  const { data: existingContacts, error } = await supabase
+  const { data: existingContacts, error } = await createClient()
     .from('contacts')
     .select('name, job_title, company')
     .eq('user_id', userId)
@@ -119,7 +119,7 @@ async function checkInteractionDuplicates(newInteractions: any[], userId: string
   duplicates: any[]
   duplicateDetails: Array<{contact_id: string, date: string, type: string, reason: string}>
 }> {
-  const { data: existingInteractions, error } = await supabase
+  const { data: existingInteractions, error } = await createClient()
     .from('interactions')
     .select('contact_id, date, type')
     .eq('user_id', userId)

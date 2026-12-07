@@ -1,5 +1,5 @@
 // src/lib/reporting.ts
-import { supabase } from './supabase'
+import { createClient } from '@/lib/supabase-ssr/client'
 
 export type ReportingSort =
   | 'name'
@@ -20,6 +20,11 @@ export interface ReportingContactRow {
   last_interaction_date: string | null
   interaction_count: number
   mutual_connections_count: number
+  mutual_connections: string[] | null
+  email: string | null
+  phone: string | null
+  linkedin_url: string | null
+  notes: string | null
 }
 
 export interface RecentInteractionRow {
@@ -49,7 +54,7 @@ export async function getReportingContacts(params: {
     offset = 0,
   } = params
 
-  const { data, error } = await supabase.rpc('reporting_contacts', {
+  const { data, error } = await createClient().rpc('reporting_contacts', {
     p_user_id: userId,
     p_search: search,
     p_sort: sort,
@@ -71,7 +76,7 @@ export async function getReportingRecentInteractions(params: {
 }): Promise<RecentInteractionRow[]> {
   const { userId, limit = 50 } = params
 
-  const { data, error } = await supabase.rpc('reporting_recent_interactions', {
+  const { data, error } = await createClient().rpc('reporting_recent_interactions', {
     p_user_id: userId,
     p_limit: limit,
   })
